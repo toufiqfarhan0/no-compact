@@ -4,6 +4,7 @@ import { POST as startPost } from '@/app/api/harness/start/route';
 import { POST as stepPost } from '@/app/api/harness/step/route';
 import { HARNESS_BUDGET_CAP } from '@/lib/ledger-state.mjs';
 import { getMissionPresetById } from '@/lib/missions';
+import { createOwnershipToken, createSignedSession } from '@/lib/session-auth';
 import {
   getSubqConfig,
   runUncompactedTurnWithSavant,
@@ -91,16 +92,21 @@ describe('NoCompact SubQ client, Snap gate fail-closed ceiling, and /api/harness
     };
     expect(startJson.ledgerState.compactedTurns).toBe(0);
 
-    // Budget overflow on /api/harness/step rejects cleanly (400) before calling SubQ
+    // Signed budget overflow claim fails closed (400) before calling SubQ even if client passes usedTokensSoFar=0
+    const capSess = createSignedSession();
+    const cappedTok = createOwnershipToken(startJson.responseId, capSess.sessionId, {
+      stepIndex: 1,
+      usedTokensSoFar: HARNESS_BUDGET_CAP,
+    });
     const overflowStep = await stepPost(
       new NextRequest('http://127.0.0.1:3000/api/harness/step', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        headers: { 'Content-Type': 'application/json', Cookie: `nc_session=${capSess.cookieValue}` },
         body: JSON.stringify({
           missionId: 'ledger-idempotency-refactor',
           previousResponseId: startJson.responseId,
-          ownershipToken: startJson.ownershipToken,
-          usedTokensSoFar: HARNESS_BUDGET_CAP,
+          ownershipToken: cappedTok,
+          usedTokensSoFar: 0,
           stepIndex: 2,
           prompt: 'Step 2 should fail closed before SubQ',
         }),
@@ -117,17 +123,28 @@ describe('NoCompact SubQ client, Snap gate fail-closed ceiling, and /api/harness
           missionId: 'ledger-idempotency-refactor',
           previousResponseId: startJson.responseId,
           ownershipToken: startJson.ownershipToken,
-          usedTokensSoFar: 900,
           stepIndex: 2,
           prompt: 'Wire retryWorker cleanly.',
         }),
       }),
     );
     expect(okStep.status).toBe(200);
+    const okStepJson = (await okStep.json()) as { ledgerState: { compactedTurns: number; preservedTurns: number } };
+    expect(okStepJson.ledgerState.compactedTurns).toBe(0);
+    expect(okStepJson.ledgerState.preservedTurns).toBe(2);
   });
 
-  it('surfaces SSE error events and fails closed when proposed diff exceeds 32KB Snap inspection bound', async () => {
+  it('surfaces SSE error events, validates SSRF hosts, runs Snap gate verdicts, and fails closed above 32KB', async () => {
+    const prevBase = process.env.SUBQ_BASE_URL;
     process.env.SUBQ_API_KEY = 'sk-proj-vitest-live-mock-key-123456';
+    try {
+      process.env.SUBQ_BASE_URL = 'https://169.254.169.254/latest';
+      expect(getSubqConfig().configured).toBe(false);
+    } finally {
+      if (prevBase === undefined) delete process.env.SUBQ_BASE_URL;
+      else process.env.SUBQ_BASE_URL = prevBase;
+    }
+
     const cfg = getSubqConfig();
     const mission = getMissionPresetById('ledger-idempotency-refactor')!;
 
@@ -137,7 +154,29 @@ describe('NoCompact SubQ client, Snap gate fail-closed ceiling, and /api/harness
     );
     const err = await runUncompactedTurnWithSavant({ mission, prompt: 'Test', reasoningEffort: 'low' }, cfg);
     expect(err.ok).toBe(false);
-    if (!err.ok) expect(err.error).toContain('Model capacity busy');
+    if (!err.ok) expect(err.error).toContain('upstream stream error event');
+
+    // Live mocked /v1/systemone HALTED (<0.5) verdict test
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ answers: { preserves_all_pinned_invariants: { prob_yes: 0.14 } } }), { status: 200 })),
+    );
+    const halted = await verifyMutationWithSnapGate(
+      mission.pinnedConstraints,
+      {
+        reasoningSummary: 'Unsafe lock',
+        targetFile: 'src/settlement/idempotency.ts',
+        proposedUnifiedDiff: '@@ -1 +1 @@\n-safe\n+unsafe',
+        constraintsReferencedFromStep1: ['C1'],
+        linearTokenNote: 'full',
+      },
+      cfg,
+    );
+    expect(halted.ok).toBe(true);
+    if (halted.ok) {
+      expect(halted.data.passed).toBe(false);
+      expect(halted.data.probabilityPreservesInvariants).toBe(0.14);
+    }
 
     const oversized = await verifyMutationWithSnapGate(
       mission.pinnedConstraints,
