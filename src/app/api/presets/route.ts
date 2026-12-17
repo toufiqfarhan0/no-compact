@@ -14,6 +14,7 @@ export async function GET() {
       fileCount: m.files.length,
       constraintCount: m.pinnedConstraints.length,
       stepCount: m.stepPrompts.length,
+      stepPrompts: m.stepPrompts,
     })),
   });
 }

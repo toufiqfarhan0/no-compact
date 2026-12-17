@@ -7,6 +7,7 @@ import {
   createOwnershipToken,
   createSignedSession,
   getClientRateKey,
+  isValidSubqId,
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
   verifySignedSessionCookie,
@@ -17,14 +18,31 @@ import type { LiveHarnessInitResult } from '@/types/nocompact';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
+const MAX_START_BODY_BYTES = 512_000;
+
 export async function POST(req: NextRequest) {
   if (!checkRateLimit(`nc-start:${getClientRateKey(req)}`, 12, 60_000)) {
     return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
   }
 
+  const contentLen = Number(req.headers.get('content-length') || '0');
+  if (Number.isFinite(contentLen) && contentLen > MAX_START_BODY_BYTES) {
+    return NextResponse.json({ error: 'Request payload exceeds 512 KB limit.' }, { status: 413 });
+  }
+
+  let rawText: string;
+  try {
+    rawText = await req.text();
+  } catch {
+    return NextResponse.json({ error: 'Unable to read request body.' }, { status: 400 });
+  }
+  if (Buffer.byteLength(rawText, 'utf8') > MAX_START_BODY_BYTES) {
+    return NextResponse.json({ error: 'Request payload exceeds 512 KB limit.' }, { status: 413 });
+  }
+
   let raw: unknown;
   try {
-    raw = await req.json();
+    raw = JSON.parse(rawText);
   } catch {
     return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
   }
@@ -48,7 +66,7 @@ export async function POST(req: NextRequest) {
   const missionId = typeof body.missionId === 'string' ? body.missionId : '';
   const mission = getMissionPresetById(missionId);
   if (!mission) {
-    return NextResponse.json({ error: `Unknown mission preset: ${missionId}` }, { status: 404 });
+    return NextResponse.json({ error: 'Unknown mission preset ID.' }, { status: 404 });
   }
 
   const prompt =
@@ -73,6 +91,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: savantRes.error }, { status: 502 });
   }
 
+  if (!isValidSubqId(savantRes.data.responseId)) {
+    return NextResponse.json({ error: 'SubQ Savant returned invalid responseId.' }, { status: 502 });
+  }
+
   const snapGateRes = await verifyMutationWithSnapGate(
     mission.pinnedConstraints,
     savantRes.data.agentStep,
@@ -83,7 +105,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: snapGateRes.error }, { status: 502 });
   }
 
-  const turnTokens = Math.max(1, savantRes.data.usage.totalTokens || 400);
+  const turnTokens = Math.max(1, Math.round(savantRes.data.usage.totalTokens || 400));
   let ledger = createLedgerState(HARNESS_BUDGET_CAP);
   try {
     ledger = appendUncompactedTurn(ledger, turnTokens);
@@ -94,7 +116,10 @@ export async function POST(req: NextRequest) {
   const existingSession = verifySignedSessionCookie(req.cookies.get(SESSION_COOKIE_NAME)?.value);
   const newSession = existingSession ? null : createSignedSession();
   const activeSession = existingSession ?? newSession!.sessionId;
-  const ownershipToken = createOwnershipToken(savantRes.data.responseId, activeSession);
+  const ownershipToken = createOwnershipToken(savantRes.data.responseId, activeSession, {
+    stepIndex: 1,
+    usedTokensSoFar: ledger.usedTokens,
+  });
 
   const result: LiveHarnessInitResult = {
     runId: `nc_${randomUUID().slice(0, 8)}`,
