@@ -1,24 +1,63 @@
 import assert from 'node:assert/strict';
+import http2 from 'node:http2';
 
 const BASE = process.env.NOCOMPACT_URL || 'http://127.0.0.1:3000';
 
-async function fetchJson(path, init = {}) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const headers = new Headers(init.headers || {});
-      headers.set('Connection', 'close');
-      const res = await fetch(`${BASE}${path}`, { ...init, headers });
-      const text = await res.text();
-      return { status: res.status, json: text ? JSON.parse(text) : null, cookie: res.headers.get('set-cookie') };
-    } catch (err) {
-      if (attempt === 0 && (err?.cause?.code === 'ECONNRESET' || err?.name === 'TypeError')) {
-        await new Promise((r) => setTimeout(r, 400));
-        continue;
+function h2Json(urlStr, method, headers, bodyStr) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const client = http2.connect(u.origin);
+    const pingTimer = setInterval(() => {
+      if (!client.closed && !client.destroyed) {
+        try { client.ping(() => {}); } catch {}
       }
-      throw err;
+    }, 20_000);
+    const cleanup = () => {
+      clearInterval(pingTimer);
+      try { client.close(); } catch {}
+    };
+    client.on('error', (e) => { cleanup(); reject(e); });
+    const h2Hdrs = {};
+    for (const [k, v] of Object.entries(headers || {})) {
+      if (k.toLowerCase() !== 'connection') h2Hdrs[k.toLowerCase()] = v;
     }
+    const req = client.request({ ':method': method, ':path': `${u.pathname}${u.search}`, ...h2Hdrs });
+    let status = 0;
+    let cookie = null;
+    const chunks = [];
+    req.on('response', (hdrs) => {
+      status = Number(hdrs[':status'] || 0);
+      const sc = hdrs['set-cookie'];
+      cookie = Array.isArray(sc) ? sc[0] : (sc ?? null);
+    });
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      cleanup();
+      const text = Buffer.concat(chunks).toString('utf8');
+      resolve({ status, json: text ? JSON.parse(text) : null, cookie });
+    });
+    req.on('error', (e) => { cleanup(); reject(e); });
+    if (bodyStr) req.write(bodyStr);
+    req.end();
+  });
+}
+
+async function fetchJson(path, init = {}) {
+  const url = `${BASE}${path}`;
+  if (url.startsWith('https://')) {
+    const rawHeaders = {};
+    if (init.headers) {
+      new Headers(init.headers).forEach((v, k) => {
+        rawHeaders[k] = v;
+      });
+    }
+    return h2Json(url, init.method || 'GET', rawHeaders, typeof init.body === 'string' ? init.body : undefined);
   }
-  throw new Error(`fetchJson failed for ${path}`);
+  const headers = new Headers(init.headers || {});
+  headers.set('Connection', 'close');
+  const res = await fetch(url, { ...init, headers });
+  const text = await res.text();
+  return { status: res.status, json: text ? JSON.parse(text) : null, cookie: res.headers.get('set-cookie') };
 }
 
 async function run() {

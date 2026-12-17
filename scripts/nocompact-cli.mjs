@@ -4,6 +4,8 @@
  * Usage:
  *   node scripts/nocompact-cli.mjs --mission ledger-idempotency-refactor
  */
+import http2 from 'node:http2';
+
 const args = process.argv.slice(2);
 const i = args.indexOf('--mission');
 const missionId = i >= 0 && args[i + 1] ? args[i + 1] : 'ledger-idempotency-refactor';
@@ -25,25 +27,89 @@ async function parseJsonSafe(res, label) {
   return json;
 }
 
+function requestHttpsHttp2(urlStr, method, headers, bodyStr) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const client = http2.connect(u.origin);
+    const pingTimer = setInterval(() => {
+      if (!client.closed && !client.destroyed) {
+        try { client.ping(() => {}); } catch {}
+      }
+    }, 20_000);
+    const cleanup = () => {
+      clearInterval(pingTimer);
+      try { client.close(); } catch {}
+    };
+    client.on('error', (err) => { cleanup(); reject(err); });
+    const h2Hdrs = {};
+    for (const [k, v] of Object.entries(headers || {})) {
+      if (k.toLowerCase() !== 'connection') h2Hdrs[k.toLowerCase()] = v;
+    }
+    const req = client.request({ ':method': method, ':path': `${u.pathname}${u.search}`, ...h2Hdrs });
+    let status = 0;
+    let setCookie = '';
+    const chunks = [];
+    req.on('response', (h) => {
+      status = Number(h[':status'] || 0);
+      const sc = h['set-cookie'];
+      setCookie = Array.isArray(sc) ? sc[0] : (sc || '');
+    });
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      cleanup();
+      const raw = Buffer.concat(chunks).toString('utf8');
+      resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        cookieHeader: setCookie,
+        text: async () => raw,
+        json: async () => (raw ? JSON.parse(raw) : {}),
+      });
+    });
+    req.on('error', (err) => { cleanup(); reject(err); });
+    if (bodyStr) req.write(bodyStr);
+    req.end();
+  });
+}
+
+async function fetchWithTransport(url, init = {}) {
+  if (url.startsWith('https://')) {
+    return requestHttpsHttp2(
+      url,
+      init.method || 'GET',
+      init.headers || {},
+      typeof init.body === 'string' ? init.body : undefined,
+    );
+  }
+  const res = await fetch(url, init);
+  return {
+    ok: res.ok,
+    status: res.status,
+    cookieHeader: res.headers.get('set-cookie') ?? '',
+    text: () => res.text(),
+    json: () => res.json(),
+  };
+}
+
 async function main() {
-  const startRes = await fetch(`${baseUrl}/api/harness/start`, {
+  const startRes = await fetchWithTransport(`${baseUrl}/api/harness/start`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Connection: 'close' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ missionId, reasoningEffort: 'low' }),
   });
   const startJson = await parseJsonSafe(startRes, 'Start');
-  const cookie = startRes.headers.get('set-cookie')?.split(';')[0] ?? '';
+  const cookie = startRes.cookieHeader.split(';')[0] ?? '';
 
-  const presetsRes = await fetch(`${baseUrl}/api/presets`, { headers: { Connection: 'close' } });
+  const presetsRes = await fetchWithTransport(`${baseUrl}/api/presets`);
   const presetsJson = presetsRes.ok ? await presetsRes.json() : { presets: [] };
   const missionMeta = (presetsJson.presets || []).find((m) => m.id === missionId);
   const step2Prompt =
     missionMeta?.stepPrompts?.[1] ||
     'Proceed to Step 2 while strictly preserving every Step-1/Step-2 invariant verbatim.';
 
-  const stepRes = await fetch(`${baseUrl}/api/harness/step`, {
+  const stepRes = await fetchWithTransport(`${baseUrl}/api/harness/step`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: cookie, Connection: 'close' },
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: JSON.stringify({
       missionId,
       previousResponseId: startJson.responseId,
