@@ -2,10 +2,23 @@ import assert from 'node:assert/strict';
 
 const BASE = process.env.NOCOMPACT_URL || 'http://127.0.0.1:3000';
 
-async function fetchJson(path, init) {
-  const res = await fetch(`${BASE}${path}`, init);
-  const text = await res.text();
-  return { status: res.status, json: text ? JSON.parse(text) : null, cookie: res.headers.get('set-cookie') };
+async function fetchJson(path, init = {}) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const headers = new Headers(init.headers || {});
+      headers.set('Connection', 'close');
+      const res = await fetch(`${BASE}${path}`, { ...init, headers });
+      const text = await res.text();
+      return { status: res.status, json: text ? JSON.parse(text) : null, cookie: res.headers.get('set-cookie') };
+    } catch (err) {
+      if (attempt === 0 && (err?.cause?.code === 'ECONNRESET' || err?.name === 'TypeError')) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error(`fetchJson failed for ${path}`);
 }
 
 async function run() {
@@ -71,6 +84,7 @@ async function run() {
   });
   assert.equal(step2.status, 200, `Step 2 failed: ${JSON.stringify(step2.json)}`);
   assert.ok(step2.json.turn.stepIndex === 2);
+  assert.equal(step2.json.ledgerState.compactedTurns, 0, 'Step 2 violated zero-compaction invariant');
   console.log(
     `PASS  Step 2 live previous_response_id turn (cached=${step2.json.turn.usage.cachedTokens} tok, Snap passed=${step2.json.turn.snapGate.passed})`,
   );

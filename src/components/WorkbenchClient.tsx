@@ -48,6 +48,8 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
   }, [activeMission.id]);
 
   const handleStartHarness = async () => {
+    if (running) return;
+    abortRef.current?.abort();
     setRunning(true);
     setErrorMsg(null);
     const controller = new AbortController();
@@ -92,7 +94,8 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
 
   const handleNextStep = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!session || !currentResponseId || !stepPrompt.trim()) return;
+    if (running || !session || !currentResponseId || !stepPrompt.trim()) return;
+    abortRef.current?.abort();
     setRunning(true);
     setErrorMsg(null);
     const controller = new AbortController();
@@ -222,7 +225,7 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[14px] font-medium text-[var(--color-ink)]">{s.preset.title}</span>
-                      <span className="num text-[12px] text-[var(--color-accent)]">
+                      <span className="num shrink-0 whitespace-nowrap text-[12px] text-[var(--color-accent)]">
                         {s.preset.pinnedConstraints.length} locks
                       </span>
                     </div>
@@ -383,6 +386,22 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
                     >
                       <span>{running ? 'Running Step...' : `Run Step ${turns.length + 1}`}</span>
                       <ArrowRight size={14} className="ml-2" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={running}
+                      onClick={() => {
+                        abortRef.current?.abort();
+                        setSession(null);
+                        setTurns([]);
+                        setCurrentOwnershipToken('');
+                        setCurrentResponseId('');
+                        setStepPrompt(activeMission.stepPrompts[0] ?? '');
+                        setErrorMsg(null);
+                      }}
+                      className="ribbon-btn border border-[var(--color-rule)] px-4 text-[13px] text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+                    >
+                      Reset
                     </button>
                   </form>
                 </div>
