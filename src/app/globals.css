@@ -4,6 +4,12 @@
 @tailwind utilities;
 
 :root {
+  --font-display: 'Instrument Sans Variable';
+  --font-body: 'Figtree Variable';
+  --font-mono: 'JetBrains Mono Variable';
+  --font-pitch-display: 'Bebas Neue';
+  --font-pitch-body: 'Inter Variable';
+
   --color-paper: #040810;
   --color-paper-2: #080e18;
   --color-paper-3: #101722;
