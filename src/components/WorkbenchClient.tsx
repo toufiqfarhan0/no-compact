@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ShieldCheck, ShieldWarning, Play, ArrowRight } from '@phosphor-icons/react';
+import { fetchNdjsonOrJson } from '@/lib/fetch-ndjson';
 import type { LiveMissionSpec } from '@/lib/preset-view-data';
 import type { HarnessTurnResult, LiveHarnessInitResult } from '@/types/nocompact';
 import { Footer } from './Footer';
@@ -22,6 +23,7 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
   const [extraContext, setExtraContext] = useState<string>('');
   const [effort, setEffort] = useState<'low' | 'medium' | 'high'>('low');
   const [running, setRunning] = useState<boolean>(false);
+  const [liveStatus, setLiveStatus] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [session, setSession] = useState<LiveHarnessInitResult | null>(null);
@@ -51,29 +53,27 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
     if (running) return;
     abortRef.current?.abort();
     setRunning(true);
+    setLiveStatus('Starting live SubQ Savant Step 1...');
     setErrorMsg(null);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const res = await fetch('/api/harness/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          missionId: selectedId,
-          prompt: stepPrompt,
-          extraContext: extraContext.trim() || undefined,
-          reasoningEffort: effort,
-        }),
-      });
-      const text = await res.text();
-      let json = {} as LiveHarnessInitResult & { error?: string };
-      try {
-        json = JSON.parse(text) as LiveHarnessInitResult & { error?: string };
-      } catch {
-        throw new Error(`Start failed with HTTP ${res.status}`);
-      }
-      if (!res.ok) throw new Error(json.error || `Start failed (${res.status})`);
+      const { ok, status, data: json } = await fetchNdjsonOrJson<LiveHarnessInitResult & { error?: string }>(
+        '/api/harness/start',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          onStatus: setLiveStatus,
+          body: JSON.stringify({
+            missionId: selectedId,
+            prompt: stepPrompt,
+            extraContext: extraContext.trim() || undefined,
+            reasoningEffort: effort,
+          }),
+        },
+      );
+      if (!ok) throw new Error(json.error || `Start failed (${status})`);
       if (abortRef.current !== controller) return;
       setSession(json);
       setTurns([json.firstTurn]);
@@ -88,6 +88,7 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
       if (abortRef.current === controller) {
         abortRef.current = null;
         setRunning(false);
+        setLiveStatus(null);
       }
     }
   };
@@ -97,15 +98,23 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
     if (running || !session || !currentResponseId || !stepPrompt.trim()) return;
     abortRef.current?.abort();
     setRunning(true);
+    setLiveStatus(`Starting live SubQ Step ${turns.length + 1}...`);
     setErrorMsg(null);
     const controller = new AbortController();
     abortRef.current = controller;
     const nextIdx = turns.length + 1;
     try {
-      const res = await fetch('/api/harness/step', {
+      const { ok, status, data: json } = await fetchNdjsonOrJson<{
+        ok?: boolean;
+        ownershipToken?: string;
+        ledgerState?: LiveHarnessInitResult['ledgerState'];
+        turn?: HarnessTurnResult;
+        error?: string;
+      }>('/api/harness/step', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
+        onStatus: setLiveStatus,
         body: JSON.stringify({
           missionId: selectedId,
           previousResponseId: currentResponseId,
@@ -116,20 +125,7 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
           reasoningEffort: effort,
         }),
       });
-      const text = await res.text();
-      let json = {} as {
-        ok?: boolean;
-        ownershipToken?: string;
-        ledgerState?: LiveHarnessInitResult['ledgerState'];
-        turn?: HarnessTurnResult;
-        error?: string;
-      };
-      try {
-        json = JSON.parse(text) as typeof json;
-      } catch {
-        throw new Error(`Step ${nextIdx} failed with HTTP ${res.status}`);
-      }
-      if (!res.ok || !json.turn) throw new Error(json.error || `Step ${nextIdx} failed (${res.status})`);
+      if (!ok || !json.turn) throw new Error(json.error || `Step ${nextIdx} failed (${status})`);
       if (abortRef.current !== controller) return;
       setTurns((prev) => [...prev, json.turn!]);
       if (json.ledgerState) {
@@ -147,6 +143,7 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
       if (abortRef.current === controller) {
         abortRef.current = null;
         setRunning(false);
+        setLiveStatus(null);
       }
     }
   };
@@ -301,7 +298,7 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
                   className="ribbon-btn ribbon-btn-primary w-full"
                 >
                   <Play size={14} weight="fill" className="mr-2" aria-hidden="true" />
-                  <span>{running ? 'Running Step 1 + Snap gate...' : 'Launch uncompacted mission'}</span>
+                  <span>{running ? (liveStatus || 'Running Step 1 + Snap gate...') : 'Launch uncompacted mission'}</span>
                 </button>
               </div>
             )}
@@ -384,7 +381,7 @@ export function WorkbenchClient({ specs, subqOnline, initialMissionId }: Workben
                       disabled={running || !stepPrompt.trim()}
                       className="ribbon-btn ribbon-btn-primary px-6 text-[14px]"
                     >
-                      <span>{running ? 'Running Step...' : `Run Step ${turns.length + 1}`}</span>
+                      <span>{running ? (liveStatus || `Running Step ${turns.length + 1}...`) : `Run Step ${turns.length + 1}`}</span>
                       <ArrowRight size={14} className="ml-2" aria-hidden="true" />
                     </button>
                     <button

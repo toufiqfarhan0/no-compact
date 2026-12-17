@@ -12,6 +12,7 @@ import {
   SESSION_MAX_AGE_SECONDS,
   verifySignedSessionCookie,
 } from '@/lib/session-auth';
+import { createNdjsonStreamResponse, wantsNdjsonStream } from '@/lib/ndjson-stream';
 import { getSubqConfig, runUncompactedTurnWithSavant, verifyMutationWithSnapGate } from '@/lib/subq-client';
 import type { LiveHarnessInitResult } from '@/types/nocompact';
 
@@ -82,65 +83,90 @@ export async function POST(req: NextRequest) {
   }
   const effort = body.reasoningEffort === 'high' ? 'high' : body.reasoningEffort === 'low' ? 'low' : 'medium';
 
-  const savantRes = await runUncompactedTurnWithSavant(
-    { mission, prompt, extraContext, reasoningEffort: effort },
-    config,
-    req.signal,
-  );
-  if (!savantRes.ok) {
-    return NextResponse.json({ error: savantRes.error }, { status: 502 });
-  }
-
-  if (!isValidSubqId(savantRes.data.responseId)) {
-    return NextResponse.json({ error: 'SubQ Savant returned invalid responseId.' }, { status: 502 });
-  }
-
-  const snapGateRes = await verifyMutationWithSnapGate(
-    mission.pinnedConstraints,
-    savantRes.data.agentStep,
-    config,
-    req.signal,
-  );
-  if (!snapGateRes.ok) {
-    return NextResponse.json({ error: snapGateRes.error }, { status: 502 });
-  }
-
-  const turnTokens = Math.max(1, Math.round(savantRes.data.usage.totalTokens || 400));
-  let ledger = createLedgerState(HARNESS_BUDGET_CAP);
-  try {
-    ledger = appendUncompactedTurn(ledger, turnTokens);
-  } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
-  }
-
   const existingSession = verifySignedSessionCookie(req.cookies.get(SESSION_COOKIE_NAME)?.value);
   const newSession = existingSession ? null : createSignedSession();
   const activeSession = existingSession ?? newSession!.sessionId;
-  const ownershipToken = createOwnershipToken(savantRes.data.responseId, activeSession, {
-    stepIndex: 1,
-    usedTokensSoFar: ledger.usedTokens,
-  });
 
-  const result: LiveHarnessInitResult = {
-    runId: `nc_${randomUUID().slice(0, 8)}`,
-    mode: 'live-subq',
-    missionTitle: mission.title,
-    responseId: savantRes.data.responseId,
-    ownershipToken,
-    ledgerState: ledger,
-    firstTurn: {
+  const execute = async (emitStatus?: (message: string) => void): Promise<{ status: number; body: LiveHarnessInitResult | { error: string } }> => {
+    emitStatus?.('Step 1: Dispatching uncompacted codebase & traces to SubQ Savant 1.4...');
+    const savantRes = await runUncompactedTurnWithSavant(
+      { mission, prompt, extraContext, reasoningEffort: effort },
+      config,
+      req.signal,
+    );
+    if (!savantRes.ok) {
+      return { status: 502, body: { error: savantRes.error } };
+    }
+
+    if (!isValidSubqId(savantRes.data.responseId)) {
+      return { status: 502, body: { error: 'SubQ Savant returned invalid responseId.' } };
+    }
+
+    emitStatus?.('Step 1: Verifying proposed patch against pinned constraints via SubQ Snap...');
+    const snapGateRes = await verifyMutationWithSnapGate(
+      mission.pinnedConstraints,
+      savantRes.data.agentStep,
+      config,
+      req.signal,
+    );
+    if (!snapGateRes.ok) {
+      return { status: 502, body: { error: snapGateRes.error } };
+    }
+
+    const turnTokens = Math.max(1, Math.round(savantRes.data.usage.totalTokens || 400));
+    let ledger = createLedgerState(HARNESS_BUDGET_CAP);
+    try {
+      ledger = appendUncompactedTurn(ledger, turnTokens);
+    } catch (err) {
+      return { status: 400, body: { error: (err as Error).message } };
+    }
+
+    const ownershipToken = createOwnershipToken(savantRes.data.responseId, activeSession, {
       stepIndex: 1,
-      prompt,
+      usedTokensSoFar: ledger.usedTokens,
+    });
+
+    const result: LiveHarnessInitResult = {
+      runId: `nc_${randomUUID().slice(0, 8)}`,
+      mode: 'live-subq',
+      missionTitle: mission.title,
       responseId: savantRes.data.responseId,
-      agentStep: savantRes.data.agentStep,
-      snapGate: snapGateRes.data,
-      compactionComparison: computeCompactionComparison(mission.pinnedConstraints, 1, snapGateRes.data.passed),
-      usage: savantRes.data.usage,
-    },
+      ownershipToken,
+      ledgerState: ledger,
+      firstTurn: {
+        stepIndex: 1,
+        prompt,
+        responseId: savantRes.data.responseId,
+        agentStep: savantRes.data.agentStep,
+        snapGate: snapGateRes.data,
+        compactionComparison: computeCompactionComparison(mission.pinnedConstraints, 1, snapGateRes.data.passed),
+        usage: savantRes.data.usage,
+      },
+    };
+    return { status: 200, body: result };
   };
 
-  const res = NextResponse.json(result);
-  if (newSession) {
+  if (wantsNdjsonStream(req)) {
+    const cookieProbe = NextResponse.json({ ok: true });
+    if (newSession) {
+      cookieProbe.cookies.set(SESSION_COOKIE_NAME, newSession.cookieValue, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: SESSION_MAX_AGE_SECONDS,
+      });
+    }
+    const setCookieHeader = cookieProbe.headers.get('set-cookie');
+    return createNdjsonStreamResponse(execute, {
+      signal: req.signal,
+      headers: setCookieHeader ? { 'Set-Cookie': setCookieHeader } : undefined,
+    });
+  }
+
+  const out = await execute();
+  const res = NextResponse.json(out.body, { status: out.status });
+  if (newSession && out.status === 200) {
     res.cookies.set(SESSION_COOKIE_NAME, newSession.cookieValue, {
       httpOnly: true,
       sameSite: 'lax',

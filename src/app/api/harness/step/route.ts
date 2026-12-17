@@ -10,6 +10,7 @@ import {
   verifyOwnershipTokenClaims,
   verifySignedSessionCookie,
 } from '@/lib/session-auth';
+import { createNdjsonStreamResponse, wantsNdjsonStream } from '@/lib/ndjson-stream';
 import { getSubqConfig, runUncompactedTurnWithSavant, verifyMutationWithSnapGate } from '@/lib/subq-client';
 import type { HarnessTurnResult } from '@/types/nocompact';
 
@@ -80,67 +81,83 @@ export async function POST(req: NextRequest) {
 
   const effort = body.reasoningEffort === 'high' ? 'high' : body.reasoningEffort === 'low' ? 'low' : 'medium';
 
-  const savantRes = await runUncompactedTurnWithSavant(
-    {
-      mission,
+  const execute = async (
+    emitStatus?: (message: string) => void,
+  ): Promise<{ status: number; body: Record<string, unknown> }> => {
+    emitStatus?.(`Step ${stepIndex}: Chaining SubQ Savant 1.4 via previous_response_id...`);
+    const savantRes = await runUncompactedTurnWithSavant(
+      {
+        mission,
+        prompt,
+        previousResponseId,
+        reasoningEffort: effort,
+      },
+      config,
+      req.signal,
+    );
+    if (!savantRes.ok) {
+      return { status: 502, body: { error: savantRes.error } };
+    }
+    if (!isValidSubqId(savantRes.data.responseId)) {
+      return { status: 502, body: { error: 'SubQ Savant returned invalid responseId.' } };
+    }
+
+    emitStatus?.(`Step ${stepIndex}: Running SubQ Snap safety gate against pinned rules...`);
+    const snapRes = await verifyMutationWithSnapGate(
+      mission.pinnedConstraints,
+      savantRes.data.agentStep,
+      config,
+      req.signal,
+    );
+    if (!snapRes.ok) {
+      return { status: 502, body: { error: snapRes.error } };
+    }
+
+    // Subtract cached KV prefix tokens so linear ledger tracks incremental context without quadratic double-counting
+    const uncachedTurnTokens = Math.max(
+      1,
+      Math.round((savantRes.data.usage.totalTokens || 400) - (savantRes.data.usage.cachedTokens || 0)),
+    );
+    let ledger = createLedgerState(HARNESS_BUDGET_CAP);
+    try {
+      if (prevUsed > 0) ledger = appendUncompactedTurn(ledger, prevUsed);
+      ledger = appendUncompactedTurn(ledger, uncachedTurnTokens);
+    } catch (err) {
+      return { status: 400, body: { error: (err as Error).message } };
+    }
+
+    const nextOwnershipToken = createOwnershipToken(savantRes.data.responseId, sessionId!, {
+      stepIndex,
+      usedTokensSoFar: ledger.usedTokens,
+    });
+    const turn: HarnessTurnResult = {
+      stepIndex,
       prompt,
-      previousResponseId,
-      reasoningEffort: effort,
-    },
-    config,
-    req.signal,
-  );
-  if (!savantRes.ok) {
-    return NextResponse.json({ error: savantRes.error }, { status: 502 });
-  }
-  if (!isValidSubqId(savantRes.data.responseId)) {
-    return NextResponse.json({ error: 'SubQ Savant returned invalid responseId.' }, { status: 502 });
-  }
+      responseId: savantRes.data.responseId,
+      agentStep: savantRes.data.agentStep,
+      snapGate: snapRes.data,
+      compactionComparison: computeCompactionComparison(mission.pinnedConstraints, stepIndex, snapRes.data.passed),
+      usage: savantRes.data.usage,
+    };
 
-  const snapRes = await verifyMutationWithSnapGate(
-    mission.pinnedConstraints,
-    savantRes.data.agentStep,
-    config,
-    req.signal,
-  );
-  if (!snapRes.ok) {
-    return NextResponse.json({ error: snapRes.error }, { status: 502 });
-  }
-
-  // Subtract cached KV prefix tokens so linear ledger tracks incremental context without quadratic double-counting
-  const uncachedTurnTokens = Math.max(
-    1,
-    Math.round((savantRes.data.usage.totalTokens || 400) - (savantRes.data.usage.cachedTokens || 0)),
-  );
-  let ledger = createLedgerState(HARNESS_BUDGET_CAP);
-  try {
-    if (prevUsed > 0) ledger = appendUncompactedTurn(ledger, prevUsed);
-    ledger = appendUncompactedTurn(ledger, uncachedTurnTokens);
-  } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
-  }
-
-  const nextOwnershipToken = createOwnershipToken(savantRes.data.responseId, sessionId!, {
-    stepIndex,
-    usedTokensSoFar: ledger.usedTokens,
-  });
-  const turn: HarnessTurnResult = {
-    stepIndex,
-    prompt,
-    responseId: savantRes.data.responseId,
-    agentStep: savantRes.data.agentStep,
-    snapGate: snapRes.data,
-    compactionComparison: computeCompactionComparison(mission.pinnedConstraints, stepIndex, snapRes.data.passed),
-    usage: savantRes.data.usage,
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        ownershipToken: nextOwnershipToken,
+        ledgerState: {
+          ...ledger,
+          preservedTurns: stepIndex,
+        },
+        turn,
+      },
+    };
   };
 
-  return NextResponse.json({
-    ok: true,
-    ownershipToken: nextOwnershipToken,
-    ledgerState: {
-      ...ledger,
-      preservedTurns: stepIndex,
-    },
-    turn,
-  });
+  if (wantsNdjsonStream(req)) {
+    return createNdjsonStreamResponse(execute, { signal: req.signal });
+  }
+
+  const out = await execute();
+  return NextResponse.json(out.body, { status: out.status });
 }

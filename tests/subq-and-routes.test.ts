@@ -4,6 +4,7 @@ import { POST as startPost } from '@/app/api/harness/start/route';
 import { POST as stepPost } from '@/app/api/harness/step/route';
 import { HARNESS_BUDGET_CAP } from '@/lib/ledger-state.mjs';
 import { getMissionPresetById } from '@/lib/missions';
+import { createNdjsonStreamResponse, wantsNdjsonStream } from '@/lib/ndjson-stream';
 import { createOwnershipToken, createSignedSession } from '@/lib/session-auth';
 import {
   getSubqConfig,
@@ -194,5 +195,18 @@ describe('NoCompact SubQ client, Snap gate fail-closed ceiling, and /api/harness
       expect(oversized.data.passed).toBe(false);
       expect(oversized.data.rationale).toContain('32KB');
     }
+
+    const ndReq = new NextRequest('http://127.0.0.1:3000/api/harness/step', {
+      headers: { Accept: 'application/x-ndjson, application/json' },
+    });
+    expect(wantsNdjsonStream(ndReq)).toBe(true);
+    const ndRes = createNdjsonStreamResponse(async (emit) => {
+      emit('Step 2 streaming');
+      return { status: 200, body: { ok: true, stepIndex: 2 } };
+    });
+    expect(ndRes.headers.get('content-type')).toContain('application/x-ndjson');
+    const ndText = await ndRes.text();
+    expect(ndText).toContain('"type":"status"');
+    expect(ndText).toContain('"stepIndex":2');
   });
 });

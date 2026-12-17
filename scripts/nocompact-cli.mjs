@@ -11,20 +11,36 @@ const i = args.indexOf('--mission');
 const missionId = i >= 0 && args[i + 1] ? args[i + 1] : 'ledger-idempotency-refactor';
 const baseUrl = (process.env.NOCOMPACT_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '');
 
+function unwrapNdjsonOrJson(raw, httpStatus) {
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (let idx = lines.length - 1; idx >= 0; idx -= 1) {
+    try {
+      const parsed = JSON.parse(lines[idx]);
+      if (parsed && parsed.type === 'result' && 'body' in parsed) {
+        return { status: parsed.status ?? httpStatus, json: parsed.body };
+      }
+      if (lines.length === 1) {
+        return { status: httpStatus, json: parsed };
+      }
+    } catch {
+      // Ignore malformed trailing heartbeat
+    }
+  }
+  return null;
+}
+
 async function parseJsonSafe(res, label) {
   const raw = await res.text();
-  let json = {};
-  try {
-    json = raw ? JSON.parse(raw) : {};
-  } catch {
+  const unwrapped = unwrapNdjsonOrJson(raw, res.status);
+  if (!unwrapped) {
     console.error(`${label} failed (HTTP ${res.status}) with non-JSON body.`);
     process.exit(1);
   }
-  if (!res.ok) {
-    console.error(`${label} failed (${res.status}):`, json);
+  if (unwrapped.status < 200 || unwrapped.status >= 300) {
+    console.error(`${label} failed (${unwrapped.status}):`, unwrapped.json);
     process.exit(1);
   }
-  return json;
+  return unwrapped.json;
 }
 
 function requestHttpsHttp2(urlStr, method, headers, bodyStr) {
@@ -94,7 +110,7 @@ async function fetchWithTransport(url, init = {}) {
 async function main() {
   const startRes = await fetchWithTransport(`${baseUrl}/api/harness/start`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json' },
     body: JSON.stringify({ missionId, reasoningEffort: 'low' }),
   });
   const startJson = await parseJsonSafe(startRes, 'Start');
@@ -109,7 +125,7 @@ async function main() {
 
   const stepRes = await fetchWithTransport(`${baseUrl}/api/harness/step`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json', Cookie: cookie },
     body: JSON.stringify({
       missionId,
       previousResponseId: startJson.responseId,
