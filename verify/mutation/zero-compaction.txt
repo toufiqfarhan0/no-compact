@@ -1,0 +1,64 @@
+$ npx vitest run tests/core.test.ts
+mutate zero-compaction
+files src/lib/ledger-state.mjs
+planted 40 of 57 possible edits (sampled, seed 1, at most 40).
+killed    35. The check failed on a planted defect.
+survived  5. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     35 of 40 caught of the defects that ran, 87.5%.
+
+survivors. Each is a defect the check did not notice.
+  src/lib/ledger-state.mjs:5  operand: delete !Number.isInteger(maxTokens) ||
+  src/lib/ledger-state.mjs:5  compare: > becomes >=
+  src/lib/ledger-state.mjs:11  number: 0 becomes 1
+  src/lib/ledger-state.mjs:21  operand: delete !Number.isInteger(turnTokens) ||
+  src/lib/ledger-state.mjs:33  word: 'full' becomes 'sealed'
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    src/lib/ledger-state.mjs:5  condition: !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > SAVANT_WINDOW_LIMIT becomes false. exit 1
+  survived  src/lib/ledger-state.mjs:5  operand: delete !Number.isInteger(maxTokens) ||
+  killed    src/lib/ledger-state.mjs:5  operand: delete || maxTokens < 1. exit 1
+  killed    src/lib/ledger-state.mjs:5  operand: delete || maxTokens > SAVANT_WINDOW_LIMIT. exit 1
+  killed    src/lib/ledger-state.mjs:5  logic: || becomes &&. exit 1
+  killed    src/lib/ledger-state.mjs:5  number: 1 becomes 0. exit 1
+  killed    src/lib/ledger-state.mjs:5  logic: || becomes &&. exit 1
+  survived  src/lib/ledger-state.mjs:5  compare: > becomes >=
+  killed    src/lib/ledger-state.mjs:6  throw: throw new Error(`Invalid maxTokens: ${String(maxTokens)}`); becomes return maxTokens;. exit 1
+  killed    src/lib/ledger-state.mjs:10  number: 0 becomes 1. exit 1
+  survived  src/lib/ledger-state.mjs:11  number: 0 becomes 1
+  killed    src/lib/ledger-state.mjs:13  word: 'open' becomes 'full'. exit 1
+  killed    src/lib/ledger-state.mjs:13  word: 'open' becomes 'sealed'. exit 1
+  killed    src/lib/ledger-state.mjs:18  condition: state.status !== 'open' becomes false. exit 1
+  killed    src/lib/ledger-state.mjs:18  compare: !== becomes ===. exit 1
+  killed    src/lib/ledger-state.mjs:19  throw: throw new Error('Cannot append turn into finalized harness ledger'); becomes return state;. exit 1
+  killed    src/lib/ledger-state.mjs:21  condition: !Number.isInteger(turnTokens) || turnTokens < 1 becomes true. exit 1
+  killed    src/lib/ledger-state.mjs:21  condition: !Number.isInteger(turnTokens) || turnTokens < 1 becomes false. exit 1
+  survived  src/lib/ledger-state.mjs:21  operand: delete !Number.isInteger(turnTokens) ||
+  killed    src/lib/ledger-state.mjs:21  operand: delete || turnTokens < 1. exit 1
+  killed    src/lib/ledger-state.mjs:21  logic: || becomes &&. exit 1
+  killed    src/lib/ledger-state.mjs:21  number: 1 becomes 0. exit 1
+  killed    src/lib/ledger-state.mjs:22  throw: throw new Error('turnTokens must be a positive integer'); becomes return state;. exit 1
+  killed    src/lib/ledger-state.mjs:24  condition: state.usedTokens + turnTokens > state.maxTokens becomes true. exit 1
+  killed    src/lib/ledger-state.mjs:24  condition: state.usedTokens + turnTokens > state.maxTokens becomes false. exit 1
+  killed    src/lib/ledger-state.mjs:25  throw: delete throw new Error('Turn exceeds zero-compaction window budget');. exit 1
+  killed    src/lib/ledger-state.mjs:25  throw: throw new Error('Turn exceeds zero-compaction window budget'); becomes return state;. exit 1
+  killed    src/lib/ledger-state.mjs:27  arithmetic: + becomes -. exit 1
+  killed    src/lib/ledger-state.mjs:31  number: 0 becomes 1. exit 1
+  killed    src/lib/ledger-state.mjs:32  arithmetic: + becomes -. exit 1
+  killed    src/lib/ledger-state.mjs:32  number: 1 becomes 0. exit 1
+  killed    src/lib/ledger-state.mjs:33  compare: === becomes !==. exit 1
+  survived  src/lib/ledger-state.mjs:33  word: 'full' becomes 'sealed'
+  killed    src/lib/ledger-state.mjs:33  word: 'open' becomes 'full'. exit 1
+  killed    src/lib/ledger-state.mjs:38  condition: state.status === 'sealed' becomes false. exit 1
+  killed    src/lib/ledger-state.mjs:38  compare: === becomes !==. exit 1
+  killed    src/lib/ledger-state.mjs:39  throw: delete throw new Error('Ledger already sealed');. exit 1
+  killed    src/lib/ledger-state.mjs:39  throw: throw new Error('Ledger already sealed'); becomes return state;. exit 1
+  killed    src/lib/ledger-state.mjs:43  word: 'sealed' becomes 'open'. exit 1
+  killed    src/lib/ledger-state.mjs:43  word: 'sealed' becomes 'full'. exit 1

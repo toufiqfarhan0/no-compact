@@ -1,0 +1,4 @@
+ts	id	event	commit	hash	note	result
+2026-12-16T15:30:01Z	zero-compaction	add	no-commit	573a182445e2b090	Zero-compaction ledger enforces compactedTurns === 0 and total <= 3.9M cap	unchecked
+2026-12-16T15:30:01Z	zero-compaction	run	no-commit	573a182445e2b090	exit 0, 6.7 s	holds
+2026-12-16T15:34:37Z	zero-compaction	mutate	no-commit	573a182445e2b090	killed 35, survived 5, invalid 0. 40 planted of 57 possible, seed 1. Report in verify/mutation/zero-compaction.txt	killed 35 of 40

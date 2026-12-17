@@ -1,0 +1,35 @@
+# made by 100x verify mutate
+# command: npx vitest run tests/core.test.ts
+# defect: src/lib/ledger-state.mjs:5 condition: !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > SAVANT_WINDOW_LIMIT becomes false
+# exit: 1
+# digest: ab5e9aa52973cf37
+FAIL  zero-compaction. a planted defect made the check fail at src/lib/ledger-state.mjs:5: condition: !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > SAVANT_WINDOW_LIMIT becomes false (exit 1)
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90m<project>[39m
+
+ [31m❯[39m tests/core.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 22[2mms[22m[39m
+   [32m✓[39m NoCompact zero-compaction ledger invariants[2m > [22mmaintains compactedTurns === 0 across every appended turn[32m 4[2mms[22m[39m
+[31m   [31m×[31m NoCompact zero-compaction ledger invariants[2m > [22mrejects overflow and non-positive turns cleanly[39m[32m 11[2mms[22m[39m
+[31m     → expected [Function] to throw an error[39m
+   [32m✓[39m Compaction failure simulator & mission invariants[2m > [22mshows 128K compactor drops constraints while NoCompact retains 100%[32m 1[2mms[22m[39m
+   [32m✓[39m NoCompact JSON/Snap parsers & HKDF session isolation[2m > [22mparses fenced agent diff JSON and SubQ token savings cleanly[32m 1[2mms[22m[39m
+   [32m✓[39m NoCompact JSON/Snap parsers & HKDF session isolation[2m > [22mrejects forged HKDF ownership tokens across sessions[32m 3[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/core.test.ts[2m > [22mNoCompact zero-compaction ledger invariants[2m > [22mrejects overflow and non-positive turns cleanly
+[31m[1mAssertionError[22m: expected [Function] to throw an error[39m
+[36m [2m❯[22m tests/core.test.ts:[2m41:40[22m[39m
+    [90m 39| [39m
+    [90m 40| [39m  [34mit[39m([32m'rejects overflow and non-positive turns cleanly'[39m[33m,[39m () [33m=>[39m {
+    [90m 41| [39m    [34mexpect[39m(() [33m=>[39m [34mcreateLedgerState[39m([34m0[39m))[33m.[39m[34mtoThrow[39m()[33m;[39m
+    [90m   | [39m                                       [31m^[39m
+    [90m 42| [39m    [34mexpect[39m(() [33m=>[39m [34mcreateLedgerState[39m([33mSAVANT_WINDOW_LIMIT[39m [33m+[39m [34m1[39m))[33m.[39m[34mtoThrow[39m()[33m;[39m
+    [90m 43| [39m    [35mconst[39m s [33m=[39m [34mcreateLedgerState[39m([34m1000[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 21:00:19
+[2m   Duration [22m 2.16s[2m (transform 117ms, setup 0ms, collect 136ms, tests 22ms, environment 1ms, prepare 236ms)[22m

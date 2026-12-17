@@ -1,0 +1,2 @@
+id	kind	property	covers	covers_hash	command	level	red	status	checked_at	commit	ran_hash
+zero-compaction	invariant	Zero-compaction ledger enforces compactedTurns === 0 and total <= 3.9M cap	src/lib/ledger-state.mjs	573a182445e2b090	npx vitest run tests/core.test.ts	bounded	verify/red/zero-compaction.txt	holds	2026-12-16T15:30:01Z	no-commit	573a182445e2b090
