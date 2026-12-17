@@ -14,8 +14,10 @@ const baseUrl = (process.env.NOCOMPACT_URL || 'http://127.0.0.1:3000').replace(/
 function unwrapNdjsonOrJson(raw, httpStatus) {
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   for (let idx = lines.length - 1; idx >= 0; idx -= 1) {
+    const clean = lines[idx].startsWith('data:') ? lines[idx].slice(5).trim() : lines[idx];
+    if (!clean || clean === '[DONE]') continue;
     try {
-      const parsed = JSON.parse(lines[idx]);
+      const parsed = JSON.parse(clean);
       if (parsed && parsed.type === 'result' && 'body' in parsed) {
         return { status: parsed.status ?? httpStatus, json: parsed.body };
       }
@@ -110,7 +112,7 @@ async function fetchWithTransport(url, init = {}) {
 async function main() {
   const startRes = await fetchWithTransport(`${baseUrl}/api/harness/start`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/x-ndjson, application/json' },
     body: JSON.stringify({ missionId, reasoningEffort: 'low' }),
   });
   const startJson = await parseJsonSafe(startRes, 'Start');
@@ -125,7 +127,7 @@ async function main() {
 
   const stepRes = await fetchWithTransport(`${baseUrl}/api/harness/step`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json', Cookie: cookie },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/x-ndjson, application/json', Cookie: cookie },
     body: JSON.stringify({
       missionId,
       previousResponseId: startJson.responseId,

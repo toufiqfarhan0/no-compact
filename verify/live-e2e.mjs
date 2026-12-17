@@ -7,8 +7,10 @@ function parseResponsePayload(text, httpStatus) {
   if (!text) return { status: httpStatus, json: null };
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const clean = lines[i].startsWith('data:') ? lines[i].slice(5).trim() : lines[i];
+    if (!clean || clean === '[DONE]') continue;
     try {
-      const parsed = JSON.parse(lines[i]);
+      const parsed = JSON.parse(clean);
       if (parsed && parsed.type === 'result' && 'body' in parsed) {
         return { status: parsed.status ?? httpStatus, json: parsed.body };
       }
@@ -100,7 +102,7 @@ async function run() {
   // Step 1 live harness call (SubQ Savant + Snap safety gate)
   const start = await fetchJson('/api/harness/start', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/x-ndjson, application/json' },
     body: JSON.stringify({ missionId: 'ledger-idempotency-refactor', reasoningEffort: 'low' }),
   });
   assert.equal(start.status, 200, `Harness start failed: ${JSON.stringify(start.json)}`);
@@ -128,7 +130,7 @@ async function run() {
   const cookiePair = start.cookie?.split(';')[0] ?? '';
   const step2 = await fetchJson('/api/harness/step', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json', Cookie: cookiePair },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/x-ndjson, application/json', Cookie: cookiePair },
     body: JSON.stringify({
       missionId: 'ledger-idempotency-refactor',
       previousResponseId: start.json.responseId,

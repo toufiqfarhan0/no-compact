@@ -7,12 +7,12 @@ export async function fetchNdjsonOrJson<T>(
     ...rest,
     headers: {
       ...headers,
-      Accept: 'application/x-ndjson, application/json',
+      Accept: 'text/event-stream, application/x-ndjson, application/json',
     },
   });
 
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
-  if (!contentType.includes('application/x-ndjson') || !res.body) {
+  if ((!contentType.includes('text/event-stream') && !contentType.includes('application/x-ndjson')) || !res.body) {
     const text = await res.text();
     let parsed = {} as T;
     try {
@@ -29,8 +29,10 @@ export async function fetchNdjsonOrJson<T>(
   let finalResult: { status: number; body: T } | null = null;
 
   const consumeLine = (rawLine: string) => {
-    const line = rawLine.trim();
-    if (!line) return;
+    let line = rawLine.trim();
+    if (!line || line.startsWith(':')) return;
+    if (line.startsWith('data:')) line = line.slice(5).trim();
+    if (!line || line === '[DONE]') return;
     const frame = JSON.parse(line) as { type?: string; message?: string; status?: number; body?: T };
     if (frame.type === 'status' && frame.message && onStatus) {
       onStatus(frame.message);

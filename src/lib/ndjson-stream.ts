@@ -4,7 +4,8 @@ export type NdjsonFrame<T = unknown> =
   | { type: 'result'; status: number; body: T };
 
 export function wantsNdjsonStream(req: Request): boolean {
-  return (req.headers.get('accept') || '').toLowerCase().includes('application/x-ndjson');
+  const accept = (req.headers.get('accept') || '').toLowerCase();
+  return accept.includes('text/event-stream') || accept.includes('application/x-ndjson');
 }
 
 export function createNdjsonStreamResponse<T>(
@@ -20,7 +21,7 @@ export function createNdjsonStreamResponse<T>(
       const safeEnqueue = (frame: NdjsonFrame<T>) => {
         if (closed) return;
         try {
-          controller.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
         } catch {
           closed = true;
         }
@@ -45,7 +46,7 @@ export function createNdjsonStreamResponse<T>(
       safeEnqueue({ type: 'status', message: 'Connected to SubQ live runtime...' });
       heartbeatTimer = setInterval(() => {
         safeEnqueue({ type: 'heartbeat', ts: Date.now() });
-      }, 4_000);
+      }, 3_000);
 
       try {
         const result = await runner((message) => safeEnqueue({ type: 'status', message }));
@@ -69,10 +70,11 @@ export function createNdjsonStreamResponse<T>(
     },
   });
 
+  // Use text/event-stream so edge proxies (Vercel/Cloudflare) never Brotli-buffer small keepalive frames
   return new Response(stream, {
     status: 200,
     headers: {
-      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       'X-Accel-Buffering': 'no',
       ...(options?.headers ?? {}),

@@ -187,7 +187,7 @@ export async function runUncompactedTurnWithSavant(
       ].join('\n');
 
   const effort = params.reasoningEffort ?? 'medium';
-  const maxOutputTokens = effort === 'low' ? 16000 : 24000;
+  const maxOutputTokens = effort === 'low' ? 9000 : effort === 'medium' ? 18000 : 24000;
   const startedAt = Date.now();
   try {
     const res = await fetch(`${config.baseUrl}/responses`, {

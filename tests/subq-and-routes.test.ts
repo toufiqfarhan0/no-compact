@@ -204,7 +204,7 @@ describe('NoCompact SubQ client, Snap gate fail-closed ceiling, and /api/harness
       emit('Step 2 streaming');
       return { status: 200, body: { ok: true, stepIndex: 2 } };
     });
-    expect(ndRes.headers.get('content-type')).toContain('application/x-ndjson');
+    expect(ndRes.headers.get('content-type')).toContain('text/event-stream');
     const ndText = await ndRes.text();
     expect(ndText).toContain('"type":"status"');
     expect(ndText).toContain('"stepIndex":2');
