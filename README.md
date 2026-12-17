@@ -1,36 +1,37 @@
 # NoCompact
 
 <p align="center">
-  <a href="#judge-the-gate-in-90-seconds"><img src="assets/nocompact-landing-hero.png" alt="NoCompact dark engineering ribbon hero with telemetry mixer, full-context retention monitor, and coral signal control" width="100%"></a>
+  <a href="https://no-compact.vercel.app"><img src="assets/nocompact-landing-hero.png" alt="NoCompact dark engineering Ribbon hero with telemetry mixer, full-context retention monitor, and coral signal control" width="100%"></a>
 </p>
 
 <p align="center">
+  <a href="https://no-compact.vercel.app"><img src="https://img.shields.io/badge/Live%20App-no--compact.vercel.app-E85D5D?style=for-the-badge&labelColor=090D16" alt="Live Vercel App: https://no-compact.vercel.app"></a>
   <img src="https://img.shields.io/badge/Contextmaxxing-Best%20Agent%20Workflow%20(%245K)%20%2B%20Grand%20Prize%20(%2420K)-EDB980?style=for-the-badge&labelColor=090D16" alt="The Contextmaxxing Competition Track: Best Agent Workflow and Grand Prize">
   <img src="https://img.shields.io/badge/SubQ%20Savant%201.4-Zero--Compaction%204M%20Thread-E85D5D?style=for-the-badge&labelColor=090D16" alt="SubQ Savant 1.4 Zero-Compaction 4M Thread">
   <img src="https://img.shields.io/badge/SubQ%20Snap%201.3-Pre--Mutation%20Safety%20Gate-161D2F?style=for-the-badge&labelColor=4B5563" alt="SubQ Snap 1.3 Pre-Mutation Safety Gate">
   <img src="https://img.shields.io/badge/Execution-Strict%20Live%20SubQ%20API-2E7D32?style=for-the-badge&labelColor=090D16" alt="Strict Live SubQ API Only">
   <a href="#judge-the-gate-in-90-seconds"><img src="https://img.shields.io/badge/100x%20verify-14%20states%20exhaustive-1D4ED8?style=for-the-badge&labelColor=090D16" alt="14 states exhaustive check holds"></a>
-  <a href="#deploy-to-vercel-free-hobby-plan"><img src="https://img.shields.io/badge/Vercel-Hobby%20300s%20Ready-000000?style=for-the-badge&logo=vercel&logoColor=white&labelColor=090D16" alt="Vercel Free Hobby Deploy Ready"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F5F0E8?style=for-the-badge&labelColor=090D16" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <a href="#why-compaction-breaks-coding-agents">Why zero compaction</a>
+  <a href="https://no-compact.vercel.app/workbench"><b>Try Live App</b></a>
+  &nbsp;·&nbsp; <a href="#why-compaction-breaks-coding-agents">Why zero compaction</a>
   &nbsp;·&nbsp; <a href="#live-screens-and-split-ide">Live screens</a>
   &nbsp;·&nbsp; <a href="#by-the-numbers">By the numbers</a>
   &nbsp;·&nbsp; <a href="#judge-the-gate-in-90-seconds">Judge in 90s</a>
   &nbsp;·&nbsp; <a href="#primary-track-and-category-fit">Track fit</a>
   &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
   &nbsp;·&nbsp; <a href="#quick-start">Run it</a>
-  &nbsp;·&nbsp; <a href="#deploy-to-vercel-free-hobby-plan">Deploy Vercel</a>
   &nbsp;·&nbsp; <a href="#http-api-and-routes">API &amp; routes</a>
-  &nbsp;·&nbsp; <a href="#repository-layout">Repo map</a>
 </p>
 
 <br>
 
-> **"On Step 1, you pin one rule: never hold a Postgres row lock across an external HTTP call. By Step 3, a 128K coding agent summarizes Step 1 into loose notes—and ships the deadlock anyway."**<br>
-> Coding agents silently lose accuracy once conversation turns, test output, and browser traces cross a `128K–200K` limit and trigger context compaction. Compaction shrinks exact symbol contracts and edge-case logs into vague bullet points—causing multi-step refactors to break earlier promises.
+**Live Deployment:** [https://no-compact.vercel.app](https://no-compact.vercel.app) ([/workbench](https://no-compact.vercel.app/workbench) · [/pitch](https://no-compact.vercel.app/pitch) · [/api/health](https://no-compact.vercel.app/api/health))
+
+> **"On Step 1, you pin one rule: never hold a Postgres row lock across an external HTTP call. By Step 3, a 128K coding agent summarizes Step 1 into loose notes and ships the deadlock anyway."**<br>
+> Coding agents lose accuracy once conversation turns, CI output, and browser traces cross a `128K–200K` limit and trigger context compaction. Compaction shrinks exact symbol contracts and edge-case logs into vague bullet points so multi-step refactors violate earlier rules.
 
 **Who uses it & what workflow it replaces.** Built for backend/platform engineers and developer-tool builders running multi-step coding agents on real repositories, failing CI suites, and browser traces. Instead of watching an agent fix Step 1 cleanly and then quietly violate a row-lock, raw-buffer webhook check, or Redis script invariant at Step 2 or Step 4 after summary compression, every line stays intact.
 
@@ -178,6 +179,17 @@ NoCompact gives engineers and judges **three live ways to evaluate zero-compacti
 
 ## Quick start
 
+### Option A — Test the live Vercel deployment immediately (no cloning)
+
+- Open **[https://no-compact.vercel.app/workbench](https://no-compact.vercel.app/workbench)**, select any coding mission (optionally paste extra code or browser HAR traces), and click **Launch uncompacted mission** followed by **Run Step 2**.
+- Or run the terminal harness CLI directly against the live deployment:
+
+```bash
+NOCOMPACT_URL=https://no-compact.vercel.app node scripts/nocompact-cli.mjs --mission ledger-idempotency-refactor
+```
+
+### Option B — Run locally from source
+
 ```bash
 git clone https://github.com/toufiqfarhan0/no-compact.git
 cd no-compact
@@ -211,7 +223,7 @@ NoCompact enforces formal ledger invariants, static types, security checks, and 
 <td align="center" width="25%"><h2>4M / 3.9M</h2>SubQ Savant window &amp; zero-compaction harness ceiling<br><sub><code>ledger-state.mjs</code> · <code>compactedTurns === 0</code></sub></td>
 <td align="center" width="25%"><h2>$0.01 / 1M</h2>Cached KV prefix reuse across chained <code>previous_response_id</code> steps<br><sub>vs. full re-prompt / summarization</sub></td>
 <td align="center" width="25%"><h2>14 / 35 of 40</h2>exhaustive ledger states verified &amp; planted mutations killed (<code>87.5%</code>)<br><sub><code>verify/check.mjs</code> · <code>100x verify</code></sub></td>
-<td align="center" width="25%"><h2>14 + Live E2E</h2><code>vitest</code> tests (<code>82.66%</code> cov), <code>tsc</code>, ESLint (<code>0</code> errors), AgentShield <code>A (100/100)</code> &amp; Chrome E2E<br><sub>desktop (1440px) &amp; mobile (390px@2x)</sub></td>
+<td align="center" width="25%"><h2>14 + Live Vercel</h2><code>vitest</code> tests (<code>82.89%</code> cov), <code>tsc</code>, ESLint (<code>0</code> errors), HMAC budget lock &amp; live Vercel E2E<br><sub>desktop (1440px) &amp; mobile (390px)</sub></td>
 </tr>
 </table>
 
@@ -220,24 +232,24 @@ NoCompact enforces formal ledger invariants, static types, security checks, and 
 | Check | What it proves | Command |
 | --- | --- | --- |
 | **Strict Types & Lint** | Strict TypeScript (`tsc --noEmit`) + `0` ESLint errors (`2` warnings on `postcss.config.mjs` and `LandingPage.tsx`) | `npm run typecheck && npm run lint` |
-| **Unit, API & UI Contracts** | `4` Vitest files (`14` tests, `82.66%` statement/line coverage): zero-compaction ledger invariants, compaction simulator, SubQ SSE/Snap fail-closed guards, HKDF `403` isolation, React UI | `npm test` |
+| **Unit, API & UI Contracts** | `4` Vitest files (`14` tests, `82.89%` statement/line coverage): zero-compaction ledger invariants, signed `usedTokensSoFar`/`stepIndex` claims, SSRF block, SubQ SSE/Snap fail-closed guards, HKDF `403` isolation, React UI | `npm test` |
 | **Formal Model Check** | Exhaustive BFS verifying `14` reachable states and `14` transitions (`compactedTurns === 0`, bounded overflow rejection) | `node verify/check.mjs` |
-| **Live End-to-End API + CLI** | Against running server: SSR routes, `demoOnly` `400` guard, Step 1 Savant + Snap, `403` isolation, Step 2 cached `previous_response_id` + CLI mission | `node verify/live-e2e.mjs && node scripts/nocompact-cli.mjs --mission auth-rbac-migration` |
-| **Security & Viewport Audit** | ECC AgentShield (`Grade A · 100/100`), HSTS + CSP headers, and live Chrome DevTools inspection across all 5 routes | `npx --yes ecc-agentshield scan --path src` |
+| **Live End-to-End Vercel + CLI** | Against `https://no-compact.vercel.app`: SSR routes, `demoOnly` `400` guard, Step 1 Savant + Snap, `403` isolation, Step 2 cached `previous_response_id` + CLI mission | `NOCOMPACT_URL=https://no-compact.vercel.app node verify/live-e2e.mjs && NOCOMPACT_URL=https://no-compact.vercel.app node scripts/nocompact-cli.mjs --mission ledger-idempotency-refactor` |
+| **Security & Static Text Audit** | `git grep` secret scan, signed ledger claims, HSTS + CSP headers, `100x text lint`, and real Chromium E2E | `node verify/check.mjs` |
 
 ### How this meets the Contextmaxxing criteria
 
 - **Use of long context:** Multi-step coding migrations break when long CI logs and browser traces overflow a `128K` context limit and force lossy summaries. NoCompact keeps source files, CI logs, browser traces, and Step-1 locks verbatim inside Savant's `4M` window over `previous_response_id`.
-- **Technical execution:** Strictly live execution (`liveOnly: true`), race-safe `useRef` aborts, fail-closed `32 KB` Snap diff bound, `60 KB` UTF-8 custom trace ceiling, HSTS + CSP headers, and `82.66%` test coverage.
+- **Technical execution:** Strictly live execution (`liveOnly: true`), HMAC-signed server-bound `usedTokensSoFar` and `stepIndex` claims preventing cap bypass or quadratic prefix double-counting, pre-parse `512 KB`/`64 KB` body guards, `32 KB` Snap diff bound, SSRF protection, HSTS + CSP headers, and `82.89%` test coverage.
 - **Usefulness:** Lets developers run multi-file database-lock, RBAC/HMAC, and Redis Lua migrations step by step, paste custom modules or DevTools traces, inspect Snap verdicts before edits land, and download Markdown session logs.
 - **Originality:** Pairs cached `previous_response_id` continuation (`$0.01/1M`) with an independent pre-write `subq-snap-1.3` safety check and a live side-by-side Split-Screen Comparison + Context Heartbeat Cost Meter.
 
 ### Honesty: limitations
 
 - **Live API key required:** Without `SUBQ_API_KEY`, `/api/harness/start` and `/api/harness/step` intentionally return HTTP `503` instead of replaying mock turns.
-- **Compaction comparison model:** Right-pane `128K Compactor` recall degradation (`100% -> 67% -> 33%`) is computed deterministically via [`computeCompactionComparison`](src/lib/missions.ts) to illustrate constraint eviction beside live Savant runs rather than running a second external 128K LLM call on every turn.
-- **Client-tracked `usedTokensSoFar` baseline & Snap size guard:** `POST /api/harness/step` verifies `usedTokensSoFar < HARNESS_BUDGET_CAP` prior to calling SubQ and enforces integer ledger transitions cleanly; [`verifyMutationWithSnapGate`](src/lib/subq-client.ts) fails closed (`passed: false`) if a single diff exceeds `32,000` characters.
-- **Stateless turn state:** Active mission turns live in React state and HKDF-bound `nc_session` + `ownershipToken` without a backend database; export runs to Markdown if archiving long sessions.
+- **Compaction comparison model:** Right-pane `128K Compactor` recall degradation (`100% -> 67% -> 33%`) computes deterministically via [`computeCompactionComparison`](src/lib/missions.ts) to illustrate constraint eviction beside live Savant runs rather than calling a second external `128K` model on every step.
+- **HMAC-bound token accounting & Snap size guard:** `POST /api/harness/start` and `POST /api/harness/step` bind cumulative non-cached tokens and step numbers inside signed HMAC tokens (`ownershipToken`) with `24h` expiration (`exp`) before calling SubQ; [`verifyMutationWithSnapGate`](src/lib/subq-client.ts) fails closed (`passed: false`) if a single diff exceeds `32,000` characters.
+- **Stateless turn state:** Active mission turns live in React state and HKDF-bound `nc_session` + `ownershipToken` without a backend database; export runs to Markdown when archiving sessions.
 
 ## How it works
 
@@ -273,7 +285,7 @@ sequenceDiagram
     Snap-->>API: PASSED (99%) · 128K Compactor recall drops to 67% vs 100% NoCompact
 ```
 
-*Observed live in Google Chrome DevTools + `verify/live-e2e.mjs` + `nocompact-cli.mjs` against `http://127.0.0.1:3002`: Chrome `nc_8e4bb708` Step 1 processed `4,523` tokens (`$0.0020`, Snap `98% PASSED`), and Step 2 over `previous_response_id` hit `4,608` KV cached tokens (`$0.0067` cumulative, `67%` simulated 128K recall vs `100%` NoCompact, Snap `99% PASSED`); CLI `auth-rbac-migration` (`nc_2400b417`) achieved `compactedTurns: 0`, Step 1 `Snap PASSED`, and Step 2 `640` cached tokens (`Snap PASSED`).*
+*Observed live on `https://no-compact.vercel.app` via real Chromium + SubQ APIs: `nc_8b1998bf` Step 1 (`ledger-idempotency-refactor`) completed in `86.3s` (`Snap gate PASSED 99%`), and Step 2 over `previous_response_id` completed in `94.6s` (`compactedTurns: 0`, `5,376` cached tokens, `Snap PASSED`); locally CLI `auth-rbac-migration` (`nc_a65410b9`) achieved `compactedTurns: 0`, Step 1 `Snap PASSED`, and Step 2 `640` cached tokens (`Snap PASSED`).*
 
 ### Source & invariant map
 
