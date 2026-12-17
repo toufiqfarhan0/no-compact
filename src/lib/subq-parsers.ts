@@ -37,8 +37,14 @@ export function parseAgentStepJson(raw: string): DomainResult<SavantAgentStep> {
     }
   }
 
-  if (!isRecord(parsed) || !isString(parsed.targetFile) || !isString(parsed.proposedUnifiedDiff)) {
-    return { ok: false, code: 'PARSE_ERROR', error: 'Agent step JSON missing targetFile or proposedUnifiedDiff.' };
+  if (
+    !isRecord(parsed) ||
+    !isString(parsed.targetFile) ||
+    !parsed.targetFile.trim() ||
+    !isString(parsed.proposedUnifiedDiff) ||
+    !parsed.proposedUnifiedDiff.trim()
+  ) {
+    return { ok: false, code: 'PARSE_ERROR', error: 'Agent step JSON missing non-empty targetFile or proposedUnifiedDiff.' };
   }
 
   return {
